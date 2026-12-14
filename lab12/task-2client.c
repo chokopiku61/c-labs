@@ -8,7 +8,6 @@
 #include <unistd.h>
 
 int main(void) {
-    // Сервер тоже сперва открывает fifo1, но со стороны чтения.
     int to_server = open("fifo1", O_WRONLY);
     if (to_server == -1) {
         perror("open fifo1");
@@ -21,12 +20,10 @@ int main(void) {
         return EXIT_FAILURE;
     }
 
-    const struct timespec delay = {0, 100000000}; // 100 мс
-    // Эта единица запускает обмен. Дальше отправляем полученное число плюс один.
+    const struct timespec delay = {0, 100000000};
     unsigned long long number = 1;
     int status = EXIT_SUCCESS;
     for (;;) {
-        // Записываем байты числа, поэтому передаём его адрес и размер.
         ssize_t written = write(to_server, &number, sizeof(number));
         if (written != (ssize_t)sizeof(number)) {
             if (written == -1) {
@@ -40,7 +37,6 @@ int main(void) {
 
         ssize_t count = read(from_server, &number, sizeof(number));
         if (count == 0) {
-            // Сервер закрыл свой конец на запись и в канале больше нет данных.
             break;
         }
         if (count != (ssize_t)sizeof(number)) {
@@ -53,7 +49,6 @@ int main(void) {
             break;
         }
 
-        // Сразу показываем число даже при выводе в файл. SIGKILL не сбрасывает буфер stdout.
         if (printf("%llu\n", number) < 0 || fflush(stdout) == EOF) {
             perror("stdout");
             status = EXIT_FAILURE;

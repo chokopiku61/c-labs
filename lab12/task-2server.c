@@ -9,19 +9,16 @@
 #include <unistd.h>
 
 int main(void) {
-    // Создаём обе метки до первого open, который может остановиться в ожидании клиента.
     if (mkfifo("fifo1", 0600) == -1) {
         perror("mkfifo fifo1");
         return EXIT_FAILURE;
     }
     if (mkfifo("fifo2", 0600) == -1) {
         perror("mkfifo fifo2");
-        // Удаляем только метку, которую успели создать в этом запуске.
         unlink("fifo1");
         return EXIT_FAILURE;
     }
 
-    // Клиент пишет в fifo1 и читает из fifo2. Порядок открытия одинаков у обоих.
     int from_client = open("fifo1", O_RDONLY);
     if (from_client == -1) {
         perror("open fifo1");
@@ -38,10 +35,8 @@ int main(void) {
     int status = EXIT_SUCCESS;
     for (;;) {
         unsigned long long number;
-        // Читаем ровно столько байт, сколько клиент выделил на число того же типа.
         ssize_t count = read(from_client, &number, sizeof(number));
         if (count == 0) {
-            // Клиент закрыл свой конец на запись и в канале больше нет данных.
             break;
         }
         if (count != (ssize_t)sizeof(number)) {
@@ -54,7 +49,6 @@ int main(void) {
             break;
         }
 
-        // Печатаем полученное число. В ответ отправим уже увеличенное.
         if (printf("%llu\n", number) < 0 || fflush(stdout) == EOF) {
             perror("stdout");
             status = EXIT_FAILURE;
@@ -75,7 +69,6 @@ int main(void) {
         }
     }
 
-    // После kill -9 ядро само закроет дескрипторы. Метки удаляются перед новым запуском.
     close(to_client);
     close(from_client);
     return status;

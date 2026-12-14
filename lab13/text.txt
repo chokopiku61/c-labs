@@ -1,0 +1,318 @@
+
+Подготовка №13. Синхронизация потоков
+Требуемые условия завершения
+
+Синхронизация потоков
+
+При выполнении нескольких потоков во многих случаях необходимо синхронизировать их взаимодействие. Существует несколько способов синхронизации потоков:
+
+    взаимные исключения – мьютексы (Mutex – MUTial EXclusion);
+    условные переменные;
+    семафоры;
+    барьеры;
+    ...
+
+МЬЮТЕКСЫ
+
+Для создания мьютекса определяется соответствующая переменная типа pthread_mutex_t и для нее вызывается инициализатор:
+
+int pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *mutexattr);
+
+Вторым аргументом является набор атрибутов мьютекса.
+
+При успешной инициализации мьютекс становится инициализированным и незаблокированным.
+
+Для создания глобальных (доступных в разных функциях и/или файлах) мьютексов необходимо использовать статический инициализатор:
+
+pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+
+Если мьютекс больше не нужен, его можно уничтожить:
+
+int pthread_mutex_destroy(pthread_mutex_t *mutex);
+
+Следующая функция захватывает мьютекс, если он никому не принадлежит.
+
+int pthread_mutex_lock(pthread_mutex_t *mutex);
+
+Во многих случаях оказывается удобней неблокирующий захват:
+
+int pthread_mutex_trylock(pthread_mutex_t *mutex);
+
+Если мьютекс свободен, эта функция захватывает его. Если мьютекс уже захвачен, функция не блокирует вызвавшую её нить, а возвращает код ошибки.
+
+Функция освобождающая мьютекс:
+
+int pthread_mutex_unlock(pthread_mutex_t *mutex);
+
+Пример 1 программы с использованием мьютекса
+
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+typedef struct
+{
+	double      *a;
+	double      *b;
+	double     sum;
+	int     veclen;
+} DOTDATA;
+#define NUMTHRDS 4
+#define VECLEN 100
+DOTDATA dotstr;
+pthread_t  callThd[NUMTHRDS];
+pthread_mutex_t  mutexsum=PTHREAD_MUTEX_INITIALIZER;
+void *dotprod(void *arg)
+{
+	int i, start, end, len;
+	long offset;
+	double mysum, *x, *y;
+	offset = (long)arg;
+	len = dotstr.veclen;
+	start = offset * len;
+	end = start + len;
+	x = dotstr.a;
+	y = dotstr.b;
+	mysum = 0;
+	for (i = start; i < end; i++) 
+	{ 
+           mysum += (x[i] * y[i]);             
+ 	}
+	pthread_mutex_lock(&mutexsum);
+	dotstr.sum += mysum;
+	pthread_mutex_unlock(&mutexsum);
+	pthread_exit((void*)0);
+}
+int main(int argc, char *argv[])
+{
+	long i;
+	double *a, *b;
+	void *status;
+	a = (double*) malloc(NUMTHRDS*VECLEN * sizeof(double));
+	b = (double*) malloc(NUMTHRDS*VECLEN * sizeof(double));
+	for (i = 0; i < VECLEN*NUMTHRDS; i++)
+	{
+		a[i] = 1.0;
+		b[i] = a[i];    
+	}
+	dotstr.veclen = VECLEN;
+	dotstr.a = a;
+	dotstr.b = b;
+	dotstr.sum = 0;
+	pthread_mutex_init(&mutexsum, NULL);
+	
+	for (i = 0; i < NUMTHRDS; i++)
+	{            
+		pthread_create(&callThd[i], NULL, dotprod, (void *)i);           
+	}
+
+	for (i = 0; i < NUMTHRDS; i++)
+	{            
+		pthread_join(callThd[i], &status);            
+	}
+
+	printf("Sum =  %f \n", dotstr.sum);
+	free(a); 
+	free(b);
+	pthread_mutex_destroy(&mutexsum);
+	pthread_exit(NULL);
+}
+
+УСЛОВНЫЕ ПЕРЕМЕННЫЕ
+
+Для синхронизации нитей используют и условные (сигнальные) переменные. Фактически это сигналы, для которых временное освобождения мьютекса и ожидание сигнала объединены в одну атомарную операцию. По получению сигнала производится новый захват мьютекса. Такое решение существенно снижает вероятность ошибок при совместном использовании мьютексов и сигналов.
+
+Для создания условной переменной заводим переменную, которую инициализируем либо вызовом функции-инициализатора:
+
+int pthread_cond_init(pthread_cond_t *cond, pthread_condattr_t *cond_attr);
+
+либо статическим инициализатором:
+
+pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
+
+Ненужная условная переменная уничтожается вызовом:
+
+int pthread_cond_destroy(pthread_cond_t *cond);
+
+Следующие функции атомарно освобождают мьютекс и ждут получения сигнала от условной переменной. После получения сигнала, они вновь (но уже не атомарно) захватывают мьютекс. Вторая функция ждет сигнала ограниченное время, лишь до момента времени abstime, после чего перестает ждать сигнала и вновь захватывает мьютекс.
+
+int pthread_cond_wait(pthread_cond_t *cond, pthread_mutex_t *mutex);
+
+int pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex, const struct timespec *abstime);
+
+Существует две функции предназначенные для того, чтобы посылать сигналов. Первая функция пробуждает одну из нитей, ждущих на данной условной переменной, вторая функция пробуждает все нити, ждущие на данной условной переменной. Если ждущих нитей нет, обе функции ничего не делают
+
+int pthread_cond_signal(pthread_cond_t *cond);
+
+int pthread_cond_broadcast(pthread_cond_t *cond);
+
+Пример 2 программы с использованием условной переменной
+
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#define NUM_THREADS  3
+#define TCOUNT 10
+#define COUNT_LIMIT 12
+int     count = 0;
+int     thread_ids[3] = { 0,1,2 };
+pthread_mutex_t count_mutex;
+pthread_cond_t count_threshold_cv;
+void *inc_count(void *t)
+{
+	int i;
+	long my_id = (long)t;
+	for (i = 0; i < TCOUNT; i++) 
+	{
+		pthread_mutex_lock(&count_mutex);
+		count++;
+		if (count == COUNT_LIMIT) 
+		{
+			pthread_cond_signal(&count_threshold_cv);
+			printf("inc_count(): thread %ld, count = %d  Threshold reached.\n", my_id, count);
+		}
+		printf("inc_count(): thread %ld, count = %d, unlocking mutex\n", my_id, count);
+		pthread_mutex_unlock(&count_mutex);
+		sleep(1);
+	}
+	pthread_exit(NULL);
+}
+void *watch_count(void *t)
+{
+	long my_id = (long)t;
+	printf("Starting watch_count(): thread %ld\n", my_id);
+	pthread_mutex_lock(&count_mutex);
+	while (count < COUNT_LIMIT) 
+	{
+		pthread_cond_wait(&count_threshold_cv, &count_mutex);
+		printf("watch_count(): thread %ld Condition signal received.\n", my_id);
+	}
+	count += 125;
+	printf("watch_count(): thread %ld count now = %d.\n", my_id, count);
+	pthread_mutex_unlock(&count_mutex); pthread_exit(NULL);
+}
+int main(int argc, char *argv[])
+{
+	int i;
+	long t1 = 1, t2 = 2, t3 = 3;
+	pthread_t threads[3];
+	pthread_mutex_init(&count_mutex, NULL);
+	pthread_cond_init(&count_threshold_cv, NULL);
+	pthread_create(&threads[0], NULL, watch_count, (void *)t1);
+	pthread_create(&threads[1], NULL, inc_count, (void *)t2);
+	pthread_create(&threads[2], NULL, inc_count, (void *)t3);
+	for (i = 0; i < NUM_THREADS; i++) 
+	{           
+		pthread_join(threads[i], NULL);          
+ 	}
+	printf("Main(): Waited on %d  threads. Done.\n", NUM_THREADS);
+	pthread_mutex_destroy(&count_mutex); pthread_cond_destroy(&count_threshold_cv);     
+	pthread_exit(NULL);
+}
+
+БАРЬЕР
+
+Барьер обеспечивает синхронизацию группы нитей. Достигшие барьера нити ждут, пока остальные нити группы не достигнут барьера. Когда последняя нить из группы достигает барьера, она не переходит к ожиданию, а остальные нити группы пробуждаются. Отметим, что при использовании барьеров может возникать инверсия приоритетов.
+
+Создавая барьер мы при его инициализации обязаны указать количество нитей count в группе:
+
+int pthread_barrier_init(pthread_barrier_t *barrier, const pthread_barrierattr_t *attr, unsigned count);
+
+Наличие обязательного параметра делает невозможным статический инициализатор для барьера. Ненужный более барьер может быть уничтожен:
+
+int pthread_barrier_destroy(pthread_barrier_t *barrier);
+
+Нити синхронизируются на барьере вызывая функцию:
+
+int pthread_barrier_wait(pthread_barrier_t *barrier);
+
+Нити, вызвавшие эту функцию, приостанавливаются и ждут, пока эта функция не будет вызвана count раз. Когда будет сделан вызов с номером count, все вызывавшие нити пробуждаются, а сам барьер переходит в состояние, которое имел после последнего для него по времени вызова функции pthread_barrier_init().
+Пример 3 программы с использованием барьера
+
+#include <pthread.h>
+#include <stdio.h>
+#define MY_NUM_THREADS  3
+int a = 0;
+pthread_barrier_t g_Barrier; 
+void *MyThreadProc(void *t) 
+{ 
+	a++; 
+	pthread_barrier_wait(&g_Barrier); 
+	printf("%d", a); 
+	return 0;
+}
+int main()
+{
+	int i;
+	pthread_t threads[MY_NUM_THREADS];
+	pthread_barrier_init(&g_Barrier, NULL, MY_NUM_THREADS);
+	for (i = 0; i < MY_NUM_THREADS; ++i)
+		pthread_create(&threads[i], NULL, MyThreadProc, NULL);
+	for (i = 0; i < MY_NUM_THREADS; i++)            
+		pthread_join(threads[i], NULL);  
+	pthread_barrier_destroy(&g_Barrier);
+	pthread_exit(NULL);
+}
+
+Пример 4 вспомогательной программы
+
+Создается матрица 10 на 20, заполненная случайными числами от 0 до 9
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <pthread.h>
+#include <math.h>
+#include <time.h>
+
+#define BILLION 1E9;
+
+int ** m;
+
+void createMatrix(int *** matrix, size_t rows, size_t columns)
+{
+	*matrix = (int**)calloc(rows, sizeof(int*));
+
+	for(size_t i = 0; i < rows; i++) 
+	{
+		(*matrix)[i] = (int *)calloc(columns, sizeof(int));
+	}
+}
+
+void fillMatrix(int *** matrix, size_t rows, size_t columns)
+{
+	srand(time(NULL));
+	for (size_t i = 0; i < rows; ++i)
+	{
+		for (size_t j = 0; j < columns; ++j)
+			(*matrix)[i][j] = (int)(rand() % 10);
+	}
+}
+
+void print_matrix(int *** matrix, size_t rows, size_t columns)
+{
+    for(size_t i = 0; i < rows; ++i)
+	{
+		for (size_t j = 0; j < columns; ++j)
+			printf("%2d", (*matrix)[i][j]);
+		printf("\n");
+	}
+}
+
+
+int main(int argc, char ** argv) 
+{
+	struct timespec start_t, end_t;
+	double res;
+	size_t rows = 10;
+	size_t columns = 20;
+
+	clock_gettime(CLOCK_MONOTONIC, &start_t);
+	
+	createMatrix(&m, rows, columns);
+	fillMatrix(&m, rows, columns);
+	print_matrix(&m, rows, columns);
+	
+	clock_gettime(CLOCK_MONOTONIC, &end_t);
+	res = (end_t.tv_sec - start_t.tv_sec) + (end_t.tv_nsec - start_t.tv_nsec) / BILLION ;
+	printf("Time: %lf\n", res);
+
+}
