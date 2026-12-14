@@ -19,6 +19,16 @@ static const double matrix[ROWS][COLUMNS] = {
     { -6.0, -8.00, -5.0, -4.0, -1.75 }
 };
 
+enum { ROWS = 5, COLUMNS = 4, MAX_THREADS = 6 };
+
+static const double matrix[ROWS][COLUMNS] = {
+    {  1.5,  3.25, -2.0,  0.0 },
+    { -8.0, -3.50, -6.0, -9.0 },
+    {  5.5,  0.00,  5.5,  3.0 },
+    {  7.0,  1.50,  0.0, -2.0 },
+    { -1.5, -2.00, -3.0, -4.0 }
+};
+
 static double row_maxima[ROWS];
 static pthread_mutex_t result_mutex = PTHREAD_MUTEX_INITIALIZER;
 
