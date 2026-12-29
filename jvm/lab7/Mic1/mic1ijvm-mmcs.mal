@@ -21,6 +21,8 @@
 .label	bipush1		0x10
 .label	ldc_w1		0x13
 .label	iload1		0x15
+.label  maxab1      0x16
+.label  irem1       0x17
 .label	wide_iload1	0x115
 .label	istore1		0x36
 .label	wide_istore1	0x136
@@ -50,6 +52,27 @@
 Main1	PC = PC + 1; fetch; goto (MBR)	// MBR holds opcode; get next byte; dispatch
 
 nop1	goto Main1			// Do nothing
+
+// MAXAB: compare signs first to avoid overflow in a - b
+maxab1      MAR = SP = SP - 1; rd
+maxab2      H = TOS
+maxab3      N = MDR; if (N) goto aNegative; else goto aNonnegative
+aNegative   N = TOS; if (N) goto sameNegative; else goto takeB
+aNonnegative N = TOS; if (N) goto takeA; else goto compareAB
+sameNegative goto compareAB
+compareAB   N = MDR - H; if (N) goto maxab6; else goto maxab5
+takeA       goto maxab5
+takeB       goto maxab6
+maxab5      TOS = MDR; wr; goto Main1
+maxab6      MDR = TOS; wr; goto Main1
+
+// IREM: positive a and b, OPC holds the current remainder
+irem1       MAR = SP = SP - 1; rd
+irem2       H = TOS
+irem3       OPC = MDR
+irem4       N = OPC - H; if (N) goto irem6; else goto irem5
+irem5       OPC = OPC - H; goto irem4
+irem6       MDR = TOS = OPC; wr; goto Main1
 
 iadd1	MAR = SP = SP - 1; rd		// Read in next-to-top word on stack
 iadd2	H = TOS				// H = top of stack

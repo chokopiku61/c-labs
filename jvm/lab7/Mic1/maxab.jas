@@ -1,0 +1,6 @@
+.main
+    BIPUSH 5
+    BIPUSH 11
+    MAXAB
+    HALT
+.end-main

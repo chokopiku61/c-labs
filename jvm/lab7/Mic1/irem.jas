@@ -1,0 +1,6 @@
+.main
+    BIPUSH 17
+    BIPUSH 5
+    IREM
+    HALT
+.end-main

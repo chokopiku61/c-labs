@@ -1,0 +1,12 @@
+//  Author
+//    MMCS SFEDU
+//
+//  Description
+//    Program to decrement number on a stack
+//
+
+.main
+    BIPUSH 5
+    INC_5
+    HALT
+.end-main
